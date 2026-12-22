@@ -9,8 +9,9 @@
 // If you put `#define PRINT_COLOR 1` before the import, text will be printed
 // with terminal colors.
 //
-// The formatters are print_hex(), print_oct(), print_num() and print_quoted().
-// The names hex(), oct(), num_format() and quoted() are short aliases. If you
+// The formatters are print_hex(), print_oct(), print_bin(), print_num() and
+// print_quoted(). The names hex(), oct(), bin(), num_format() and quoted() are
+// short aliases. If you
 // put `#define PRINT_NO_SHORT_NAMES` before the import, the aliases aren't
 // defined. Names that begin with "print_" or "PRINT_" are reserved for this
 // file.
@@ -62,6 +63,9 @@
 #define PRINT_LOCK(f) flockfile(f)
 #define PRINT_UNLOCK(f) funlockfile(f)
 #define PRINT_PUTC(c, f) putc_unlocked(c, f)
+#if defined(__GLIBC__) && defined(_DEFAULT_SOURCE)
+#define PRINT_WRITE(p, size, n, f) fwrite_unlocked(p, size, n, f)
+#endif
 #else
 #define PRINT_LOCK(f) ((void)0)
 #define PRINT_UNLOCK(f) ((void)0)
@@ -69,6 +73,9 @@
 #endif
 #ifndef PRINT_PUTC
 #define PRINT_PUTC(c, f) fputc(c, f)
+#endif
+#ifndef PRINT_WRITE
+#define PRINT_WRITE(p, size, n, f) fwrite(p, size, n, f)
 #endif
 
 // GCC lets you define macro-like functions which are always inlined and never
@@ -93,6 +100,13 @@ typedef struct {
 #define print_oct(x, ...) ((print_oct_t){.n=x, __VA_ARGS__})
 
 typedef struct {
+    uint64_t n;
+    bool no_prefix;
+    int digits;
+} print_bin_t;
+#define print_bin(x, ...) ((print_bin_t){.n=x, __VA_ARGS__})
+
+typedef struct {
     double n;
     int precision;
 } print_num_t;
@@ -104,10 +118,13 @@ typedef struct {
 #define print_quoted(s) ((print_quoted_t){s})
 
 #if PRINT_COLOR
-#define hl(s) "\033[35m" s "\033[m"
+#define PRINT_HL_ON "\033[35m"
+#define PRINT_HL_OFF "\033[m"
 #else
-#define hl(s) s
+#define PRINT_HL_ON ""
+#define PRINT_HL_OFF ""
 #endif
+#define hl(s) PRINT_HL_ON s PRINT_HL_OFF
 
 // Escapes that are shared by characters and quoted strings.
 #define PRINT_ESCAPES(X) \
@@ -115,10 +132,28 @@ typedef struct {
     X('\v', "v") X('\a', "a") X('\b', "b") X('\\', "\\")
 
 // Each formatter returns the number of bytes written, or -1 if a write failed.
-PRINT_FN print__puts(FILE *f, const char *s) { return fputs(s, f) < 0 ? -1 : (int)strlen(s); }
+PRINT_FN print__puts(FILE *f, const char *s) {
+    size_t n = strlen(s);
+    return PRINT_WRITE(s, 1, n, f) == n ? (int)n : -1;
+}
 PRINT_FN print__putc(FILE *f, char c) { return PRINT_PUTC((unsigned char)c, f) == EOF ? -1 : 1; }
-PRINT_FN print__int(FILE *f, long long x) { return fprintf(f, hl("%lld"), x); }
-PRINT_FN print__uint(FILE *f, unsigned long long x) { return fprintf(f, hl("%llu"), x); }
+// Integers are formatted backward into a stack buffer and written in one call.
+PRINT_FN print__integer(FILE *f, unsigned long long x, bool negative) {
+    char buf[sizeof(PRINT_HL_ON) + 21 + sizeof(PRINT_HL_OFF)];
+    char *p = buf + sizeof(buf);
+    p -= sizeof(PRINT_HL_OFF) - 1;
+    memcpy(p, PRINT_HL_OFF, sizeof(PRINT_HL_OFF) - 1);
+    do { *--p = (char)('0' + x % 10); x /= 10; } while (x);
+    if (negative) *--p = '-';
+    p -= sizeof(PRINT_HL_ON) - 1;
+    memcpy(p, PRINT_HL_ON, sizeof(PRINT_HL_ON) - 1);
+    size_t n = (size_t)(buf + sizeof(buf) - p);
+    return PRINT_WRITE(p, 1, n, f) == n ? (int)n : -1;
+}
+PRINT_FN print__int(FILE *f, long long x) {
+    return print__integer(f, x < 0 ? 0ULL - (unsigned long long)x : (unsigned long long)x, x < 0);
+}
+PRINT_FN print__uint(FILE *f, unsigned long long x) { return print__integer(f, x, false); }
 PRINT_FN print__double(FILE *f, double x) { return fprintf(f, hl("%g"), x); }
 PRINT_FN print__long_double(FILE *f, long double x) { return fprintf(f, hl("%Lg"), x); }
 PRINT_FN print__pointer(FILE *f, const void *p) { return fprintf(f, hl("%p"), p); }
@@ -171,15 +206,35 @@ PRINT_FN print__quoted(FILE *f, print_quoted_t x) {
 #undef ESC
     return printed;
 }
+// Hex, octal and binary share one routine. It formats backward into a stack
+// buffer. `bits` is the number of bits per digit. `digits` is the minimum number
+// of digits, not counting the prefix, and it can't exceed 64.
+PRINT_FN print__base(FILE *f, uint64_t n, int bits, bool uppercase, const char *prefix, int digits) {
+    char buf[sizeof(PRINT_HL_ON) + 2 + 64 + sizeof(PRINT_HL_OFF)];
+    char *p = buf + sizeof(buf);
+    p -= sizeof(PRINT_HL_OFF) - 1;
+    memcpy(p, PRINT_HL_OFF, sizeof(PRINT_HL_OFF) - 1);
+    const char *alphabet = uppercase ? "0123456789ABCDEF" : "0123456789abcdef";
+    char *digits_end = p;
+    do { *--p = alphabet[n & ((1u << bits) - 1)]; n >>= bits; } while (n);
+    if (digits > 64) digits = 64;
+    while (digits_end - p < digits) *--p = '0';
+    size_t prefix_len = strlen(prefix);
+    p -= prefix_len;
+    memcpy(p, prefix, prefix_len);
+    p -= sizeof(PRINT_HL_ON) - 1;
+    memcpy(p, PRINT_HL_ON, sizeof(PRINT_HL_ON) - 1);
+    size_t len = (size_t)(buf + sizeof(buf) - p);
+    return PRINT_WRITE(p, 1, len, f) == len ? (int)len : -1;
+}
 PRINT_FN print__hex(FILE *f, print_hex_t x) {
-    if (x.no_prefix)
-        return fprintf(f, x.uppercase ? hl("%0*" PRIX64) : hl("%0*" PRIx64), x.digits, x.n);
-    return fprintf(f, x.uppercase ? hl("0x%0*" PRIX64) : hl("0x%0*" PRIx64), x.digits, x.n);
+    return print__base(f, x.n, 4, x.uppercase, x.no_prefix ? "" : "0x", x.digits);
 }
 PRINT_FN print__oct(FILE *f, print_oct_t x) {
-    if (x.no_prefix)
-        return fprintf(f, hl("%0*" PRIo64), x.digits, x.n);
-    return fprintf(f, hl("0%0*" PRIo64), x.digits, x.n);
+    return print__base(f, x.n, 3, false, x.no_prefix ? "" : "0", x.digits);
+}
+PRINT_FN print__bin(FILE *f, print_bin_t x) {
+    return print__base(f, x.n, 1, false, x.no_prefix ? "" : "0b", x.digits);
 }
 PRINT_FN print__num(FILE *f, print_num_t x) {
     return fprintf(f, hl("%.*f"), x.precision, x.n);
@@ -227,6 +282,7 @@ int print_error__unsupported_type_use_PRINT_EXTRA_TYPES(FILE *f, print_unsupport
     long double: print__long_double, \
     print_hex_t: print__hex, \
     print_oct_t: print__oct, \
+    print_bin_t: print__bin, \
     print_num_t: print__num, \
     print_quoted_t: print__quoted, \
     void*: print__pointer, \
@@ -248,6 +304,7 @@ PRINT_FN print__sum(int total, int written) { return written < 0 ? -1 : total + 
 #ifndef PRINT_NO_SHORT_NAMES
 #define hex(...) print_hex(__VA_ARGS__)
 #define oct(...) print_oct(__VA_ARGS__)
+#define bin(...) print_bin(__VA_ARGS__)
 #define num_format(...) print_num(__VA_ARGS__)
 #define quoted(...) print_quoted(__VA_ARGS__)
 #endif

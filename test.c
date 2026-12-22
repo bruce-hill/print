@@ -68,6 +68,10 @@ int main(void) {
     CHECK(C("5") C("-5") C("-9") C("9") C("-1") C("1"),
           (size_t)5, (ptrdiff_t)-5, (intptr_t)-9, (uintptr_t)9, (intmax_t)-1, (uintmax_t)1);
 
+    // Digit boundaries of the integer formatter, positive and negative.
+    CHECK(C("0") C("9") C("10") C("99") C("100") C("-1") C("-10"), 0, 9, 10, 99, 100, -1, -10);
+    CHECK(C("0") C("18446744073709551614"), 0ULL, UINT64_MAX - 1);
+
     // Floats, booleans, and number formats
     CHECK(C("1.5") C("2.5") C("2.5"), 1.5, 2.5f, 2.5L);
     CHECK(C("3.14") C("3"), num_format(3.14159, .precision=2), num_format(3.14159));
@@ -105,6 +109,16 @@ int main(void) {
     // The print_-prefixed formatters match the short names.
     CHECK(C("0xff") C("010") C("1.5") Q("q"),
           print_hex(255), print_oct(8), print_num(1.5, .precision=1), print_quoted("q"));
+
+    // Binary
+    CHECK(C("0b101") C("0b00000101") C("101") C("0b0"),
+          print_bin(5), print_bin(5, .digits=8), print_bin(5, .no_prefix=true), bin(0));
+    CHECK(C("0b1111111111111111111111111111111111111111111111111111111111111111"), print_bin(UINT64_MAX));
+
+    // The digits option is clamped to 64.
+    CHECK(C("0000000000000000000000000000000000000000000000000000000000000000"),
+          print_hex(0, .no_prefix=true, .digits=100));
+    CHECK(C("0x0000000000000000000000000000000000000000000000000000000000000001"), print_hex(1, .digits=64));
 
     // Pointers
     int n = 0;
