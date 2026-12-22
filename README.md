@@ -36,6 +36,9 @@ All options are optional.
 Character literals like `'a'` have type `int` in C, so they print as numbers.
 Cast them with `(char)'a'` to print a character.
 
+Before C23, `true` and `false` are the integers `1` and `0`, so they print as numbers.
+Values of type `bool`, like `x > 3` stored in a `bool` variable, print as `yes` or `no`.
+
 ## Custom types
 
 Define `PRINT_EXTRA_TYPES` before the import to print your own types. Each entry is
