@@ -54,13 +54,13 @@ CASE(long_int,
      fprintf(f, "n = %ld\n", vl))
 CASE(double,
      fprint(f, "x = ", vd),
-     fprintf(f, "x = %g\n", vd))
+     fprintf(f, "x = %.15g\n", vd))
 CASE(hex,
      fprint(f, "addr ", print_hex(vu)),
      fprintf(f, "addr %#lx\n", (unsigned long)vu))
 CASE(mixed,
      fprint(f, "id=", i, " name=", vs, " score=", vd, " flags=", print_hex(vu)),
-     fprintf(f, "id=%d name=%s score=%g flags=%#lx\n", i, vs, vd, (unsigned long)vu))
+     fprintf(f, "id=%d name=%s score=%.15g flags=%#lx\n", i, vs, vd, (unsigned long)vu))
 CASE(many_args,
      fprint(f, "a", i, "b", i, "c", i, "d", i, "e", i, "f", i, "g", i, "h", i),
      fprintf(f, "a%db%dc%dd%de%df%dg%dh%d\n", i, i, i, i, i, i, i, i))

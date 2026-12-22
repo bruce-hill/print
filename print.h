@@ -18,6 +18,7 @@
 
 #include <assert.h>
 #include <ctype.h>
+#include <float.h>
 #include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -154,8 +155,12 @@ PRINT_FN print__int(FILE *f, long long x) {
     return print__integer(f, x < 0 ? 0ULL - (unsigned long long)x : (unsigned long long)x, x < 0);
 }
 PRINT_FN print__uint(FILE *f, unsigned long long x) { return print__integer(f, x, false); }
-PRINT_FN print__double(FILE *f, double x) { return fprintf(f, hl("%g"), x); }
-PRINT_FN print__long_double(FILE *f, long double x) { return fprintf(f, hl("%Lg"), x); }
+// Floating-point numbers print with FLT_DIG, DBL_DIG or LDBL_DIG significant
+// digits. A decimal string with that many digits survives a round trip through
+// the type, so 0.1 prints as "0.1" and not as the nearest binary value.
+PRINT_FN print__float(FILE *f, float x) { return fprintf(f, hl("%.*g"), FLT_DIG, (double)x); }
+PRINT_FN print__double(FILE *f, double x) { return fprintf(f, hl("%.*g"), DBL_DIG, x); }
+PRINT_FN print__long_double(FILE *f, long double x) { return fprintf(f, hl("%.*Lg"), LDBL_DIG, x); }
 PRINT_FN print__pointer(FILE *f, const void *p) { return fprintf(f, hl("%p"), p); }
 PRINT_FN print__bool(FILE *f, bool b) { return print__puts(f, b ? hl("yes") : hl("no")); }
 PRINT_FN print__str(FILE *f, const char *s) { return print__puts(f, s ? s : hl("(null)")); }
@@ -277,7 +282,7 @@ int print_error__unsupported_type_use_PRINT_EXTRA_TYPES(FILE *f, print_unsupport
     unsigned int: print__uint, \
     unsigned long: print__uint, \
     unsigned long long: print__uint, \
-    float: print__double, \
+    float: print__float, \
     double: print__double, \
     long double: print__long_double, \
     print_hex_t: print__hex, \

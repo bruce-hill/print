@@ -74,6 +74,10 @@ int main(void) {
 
     // Floats, booleans, and number formats
     CHECK(C("1.5") C("2.5") C("2.5"), 1.5, 2.5f, 2.5L);
+    // Each type prints with its DIG significant digits, so 0.1f isn't 0.100000001.
+    CHECK(C("0.1") C("0.1") C("0.1"), 0.1f, 0.1, 0.1L);
+    CHECK(C("0.333333") C("0.333333333333333") C("0.333333333333333333"), 1.0f/3, 1.0/3, 1.0L/3);
+    CHECK(C("3.14159265358979") C("33333.3333333333") C("1e+21") C("-0"), 3.14159265358979323846, 100000.0/3, 1e21, -0.0);
     CHECK(C("3.14") C("3"), num_format(3.14159, .precision=2), num_format(3.14159));
     // The macros true and false are ints before C23, so use bool values.
     bool yes = true, no = false;

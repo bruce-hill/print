@@ -45,6 +45,9 @@ begin with `print_` or `PRINT_` are reserved for this library. Names that begin 
 `digits` is the minimum number of digits, up to 64. It doesn't count the `0x`, `0` or `0b` prefix.
 All options are optional.
 
+Floating-point numbers print with 6 (`float`), 15 (`double`) or 18 (`long double`)
+significant digits. That is `FLT_DIG`, `DBL_DIG` and `LDBL_DIG`.
+
 Character literals like `'a'` have type `int` in C, so they print as numbers.
 Cast them with `(char)'a'` to print a character.
 
