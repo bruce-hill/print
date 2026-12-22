@@ -71,6 +71,34 @@ Define `PRINT_EXTRA_TYPES` before the import to print your own types. Each entry
 Pointers to other types print as addresses (not on TCC). Any other unsupported type is
 a compile error that names `PRINT_EXTRA_TYPES`.
 
+## Performance
+
+This table compares `print` with `printf` for the same message. The speedup is how many
+times more calls per second `print` makes than `printf`. A speedup above 1.00x means that
+`print` is faster.
+
+| `print` call | `printf` call | Speedup |
+|---|---|---:|
+| `print("hello, world")` | `printf("hello, world\n")` | 1.10x |
+| `print("hello, ", s)` | `printf("hello, %s\n", s)` | 1.99x |
+| `print(s)` | `printf("%s\n", s)` | 2.03x |
+| `print("n = ", i)` | `printf("n = %d\n", i)` | 2.48x |
+| `print(i, " ", j, " ", k)` | `printf("%d %d %d\n", i, j, k)` | 2.14x |
+| `print("n = ", l)` | `printf("n = %ld\n", l)` | 2.37x |
+| `print("x = ", d)` | `printf("x = %.15g\n", d)` | 0.94x |
+| `print("addr ", hex(u))` | `printf("addr %#lx\n", u)` | 2.52x |
+| `print("id=", i, " name=", s, ...)` | `printf("id=%d name=%s ...\n", ...)` | 1.10x |
+| `print("a", i, "b", i, ...)` | `printf("a%db%d...\n", i, i, ...)` | 1.92x |
+
+In the third row, `s` is a string of 50 characters.
+
+The numbers are the average of two runs of `make bench`. Each run takes the best of 7 repeats
+of 2 million calls that write to `/dev/null`. The compiler is GCC 16.2 with `-O2`, on glibc
+with a single thread. The numbers vary between machines, so run `make bench` to get your own.
+
+`print` is slower than `printf` only for `double`. `print` formats a `double` with the same
+`printf` code. The small difference comes from the extra writes around the number.
+
 ## Allocating strings
 
 Additionally, if you are using the Boehm Garbage Collector, you can use
