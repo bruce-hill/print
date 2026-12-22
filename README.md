@@ -36,6 +36,19 @@ All options are optional.
 Character literals like `'a'` have type `int` in C, so they print as numbers.
 Cast them with `(char)'a'` to print a character.
 
+## Custom types
+
+Define `PRINT_EXTRA_TYPES` before the import to print your own types. Each entry is
+`type: function,` and the function has the signature `int function(FILE *f, type x)`.
+
+```c
+#define PRINT_EXTRA_TYPES point_t: print_point,
+#include "print.h"
+```
+
+Pointers to other types print as addresses (not on TCC). Any other unsupported type is
+a compile error that names `PRINT_EXTRA_TYPES`.
+
 ## Allocating strings
 
 Additionally, if you are using the Boehm Garbage Collector, you can use

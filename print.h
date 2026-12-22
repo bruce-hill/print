@@ -155,6 +155,26 @@ PRINT_FN _print_num_format(FILE *f, num_format_t num) {
 #undef hl
 #undef PRINT_ESCAPES
 
+// This is a placeholder for unsupported types, used for better compiler errors.
+typedef struct { int unused; } print_unsupported_t;
+int print_error__unsupported_type_use_PRINT_EXTRA_TYPES(FILE *f, print_unsupported_t x);
+
+// If this macro is defined before including print.h, then it will be used to
+// extend the supported types that can be printed. For example:
+//
+//     #define PRINT_EXTRA_TYPES point_t: print_point, color_t: print_color,
+#ifndef PRINT_EXTRA_TYPES
+#define PRINT_EXTRA_TYPES
+#endif
+
+// TCC has no __builtin_classify_type, so it reports every unlisted type as an error.
+#ifdef __TINYC__
+#define _print_fallback(x) print_error__unsupported_type_use_PRINT_EXTRA_TYPES
+#else
+#define _print_fallback(x) __builtin_choose_expr(__builtin_classify_type(x) == 5, \
+    _print_pointer, print_error__unsupported_type_use_PRINT_EXTRA_TYPES)
+#endif
+
 #define _fprint1(f, x) _Generic((x), \
     char*: _print_str, \
     const char*: _print_str, \
@@ -178,7 +198,9 @@ PRINT_FN _print_num_format(FILE *f, num_format_t num) {
     num_format_t: _print_num_format, \
     quoted_t: _print_quoted, \
     void*: _print_pointer, \
-    const void*: _print_pointer)(f, x)
+    const void*: _print_pointer, \
+    PRINT_EXTRA_TYPES \
+    default: _print_fallback(x))(f, x)
 
 #define _print(x) _n += _fprint1(_printing, x)
 #define _fprint(f, ...) ({ FILE *_printing = f; int _n = 0; MAP_LIST(_print, __VA_ARGS__); _n; })
