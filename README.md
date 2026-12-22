@@ -21,6 +21,8 @@ fprint_inline(file, ...) // print text to a file without a trailing newline
 If you put `#define PRINT_COLOR 1` before the import, text will be printed with
 terminal colors.
 
+A call can have at most 40 arguments.
+
 ## Formatters
 
 ```c

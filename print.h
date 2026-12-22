@@ -26,8 +26,10 @@
 #define EVAL1(...) EVAL0(EVAL0(EVAL0(__VA_ARGS__)))
 #define EVAL2(...) EVAL1(EVAL1(EVAL1(__VA_ARGS__)))
 #define EVAL3(...) EVAL2(EVAL2(EVAL2(__VA_ARGS__)))
-#define EVAL4(...) EVAL3(EVAL3(EVAL3(__VA_ARGS__)))
-#define EVAL(...)  EVAL4(EVAL4(EVAL4(__VA_ARGS__)))
+// Each level multiplies the number of rescans by 3. EVAL3 rescans 27 times.
+// That allows 40 arguments per call. Each extra level slows the compilation of
+// every call.
+#define EVAL(...)  EVAL3(__VA_ARGS__)
 
 #define MAP_END(...)
 #define MAP_OUT
