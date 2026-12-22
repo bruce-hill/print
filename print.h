@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #ifndef PRINT_COLOR
 #define PRINT_COLOR 0
@@ -88,20 +89,23 @@ typedef struct {
     X('\n', "n") X('\t', "t") X('\r', "r") X('\033', "e") \
     X('\v', "v") X('\a', "a") X('\b', "b") X('\\', "\\")
 
+// Each formatter returns the number of bytes written, or -1 if a write failed.
+PRINT_FN _print_puts(FILE *f, const char *s) { return fputs(s, f) < 0 ? -1 : (int)strlen(s); }
+PRINT_FN _print_putc(FILE *f, char c) { return fputc((unsigned char)c, f) == EOF ? -1 : 1; }
 PRINT_FN _print_int(FILE *f, long long x) { return fprintf(f, hl("%lld"), x); }
 PRINT_FN _print_uint(FILE *f, unsigned long long x) { return fprintf(f, hl("%llu"), x); }
 PRINT_FN _print_double(FILE *f, double x) { return fprintf(f, hl("%g"), x); }
 PRINT_FN _print_long_double(FILE *f, long double x) { return fprintf(f, hl("%Lg"), x); }
 PRINT_FN _print_pointer(FILE *f, const void *p) { return fprintf(f, hl("%p"), p); }
-PRINT_FN _print_bool(FILE *f, bool b) { return fputs(b ? hl("yes") : hl("no"), f); }
-PRINT_FN _print_str(FILE *f, const char *s) { return fputs(s ? s : hl("(null)"), f); }
+PRINT_FN _print_bool(FILE *f, bool b) { return _print_puts(f, b ? hl("yes") : hl("no")); }
+PRINT_FN _print_str(FILE *f, const char *s) { return _print_puts(f, s ? s : hl("(null)")); }
 PRINT_FN _print_char(FILE *f, char c) {
 #if PRINT_COLOR
 #define ESC(e) "\033[35m'\033[34;1m\\" e "\033[0;35m'\033[m"
 #else
 #define ESC(e) "'\\" e "'"
 #endif
-#define CASE(ch, e) case ch: return fputs(ESC(e), f);
+#define CASE(ch, e) case ch: return _print_puts(f, ESC(e));
     switch (c) {
         PRINT_ESCAPES(CASE)
         CASE('\'', "'")
@@ -115,27 +119,30 @@ PRINT_FN _print_char(FILE *f, char c) {
 }
 PRINT_FN _print_quoted(FILE *f, quoted_t quoted) {
     if (quoted.str == NULL)
-        return fputs(hl("NULL"), f);
+        return _print_puts(f, hl("NULL"));
 #if PRINT_COLOR
 #define ESC(e) "\033[34;1m\\" e "\033[0;35m"
 #else
 #define ESC(e) "\\" e
 #endif
-#define CASE(ch, e) case ch: printed += fputs(ESC(e), f); break;
-    int printed = fputs(PRINT_COLOR ? "\033[35m\"" : "\"", f);
+#define OUT(expr) do { int _r = (expr); if (_r < 0) return -1; printed += _r; } while (0)
+#define CASE(ch, e) case ch: OUT(_print_puts(f, ESC(e))); break;
+    int printed = 0;
+    OUT(_print_puts(f, PRINT_COLOR ? "\033[35m\"" : "\""));
     for (const char *p = quoted.str; *p; p++) {
         switch (*p) {
             PRINT_ESCAPES(CASE)
             CASE('"', "\"")
             default:
                 if (isprint((unsigned char)*p) || (uint8_t)*p > 0x7F)
-                    printed += fputc(*p, f);
+                    OUT(_print_putc(f, *p));
                 else
-                    printed += fprintf(f, ESC("x%02X"), (unsigned)(uint8_t)*p);
+                    OUT(fprintf(f, ESC("x%02X"), (unsigned)(uint8_t)*p));
         }
     }
-    printed += fputs(PRINT_COLOR ? "\"\033[m" : "\"", f);
+    OUT(_print_puts(f, PRINT_COLOR ? "\"\033[m" : "\""));
 #undef CASE
+#undef OUT
 #undef ESC
     return printed;
 }
@@ -202,7 +209,9 @@ int print_error__unsupported_type_use_PRINT_EXTRA_TYPES(FILE *f, print_unsupport
     PRINT_EXTRA_TYPES \
     default: _print_fallback(x))(f, x)
 
-#define _print(x) _n += _fprint1(_printing, x)
+// The first failed write makes the total -1 and skips the remaining arguments.
+PRINT_FN _print_sum(int total, int written) { return written < 0 ? -1 : total + written; }
+#define _print(x) _n = _n < 0 ? -1 : _print_sum(_n, _fprint1(_printing, x))
 #define _fprint(f, ...) ({ FILE *_printing = f; int _n = 0; MAP_LIST(_print, __VA_ARGS__); _n; })
 #define fprint(f, ...) _fprint(f, __VA_ARGS__, "\n")
 #define print(...) fprint(stdout, __VA_ARGS__)
