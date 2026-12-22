@@ -5,7 +5,7 @@ print: print.h print.c gcprint.h
 	cc $(CFLAGS) print.c -lgc -o print
 
 # Run the tests with each available compiler, with and without color.
-test: test.c print.h tests/unsupported.c
+test: test.c print.h tests/unsupported.c tests/names.c
 	@set -e; for cc in $(TEST_CCS); do \
 	    if ! command -v $$cc >/dev/null; then echo "Skipping $$cc (not installed)."; continue; fi; \
 	    for color in 0 1; do \
@@ -13,6 +13,8 @@ test: test.c print.h tests/unsupported.c
 	        $$cc -std=gnu11 -Wall -Wextra -DPRINT_COLOR=$$color test.c -o test-bin; \
 	        ./test-bin; \
 	    done; \
+	    printf '%s, name clashes: ' $$cc; \
+	    $$cc -std=gnu11 -Wall -Wextra tests/names.c -o test-bin; ./test-bin; echo "none."; \
 	    printf '%s, unsupported type: ' $$cc; \
 	    if $$cc -std=gnu11 -c tests/unsupported.c -o /dev/null 2>/dev/null; then \
 	        echo "FAILED: the file compiled."; exit 1; \

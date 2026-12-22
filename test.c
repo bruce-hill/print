@@ -102,6 +102,10 @@ int main(void) {
     CHECK(C("0xffffffffffffffff"), hex(UINT64_MAX));
     CHECK(C("010") C("00010") C("10"), oct(8), oct(8, .digits=4), oct(8, .no_prefix=true));
 
+    // The print_-prefixed formatters match the short names.
+    CHECK(C("0xff") C("010") C("1.5") Q("q"),
+          print_hex(255), print_oct(8), print_num(1.5, .precision=1), print_quoted("q"));
+
     // Pointers
     int n = 0;
     char ptr_text[64];
@@ -117,6 +121,11 @@ int main(void) {
     // Custom types through PRINT_EXTRA_TYPES
     point_t p = {3, 4};
     CHECK("p=(3,4)!", "p=", p, "!");
+
+    // Variables named like the old internal variables aren't captured.
+    int _n = 5;
+    const char *_printing = "x";
+    CHECK(C("5") " x", _n, " ", _printing);
 
     // An argument is evaluated exactly once.
     int counter = 0;

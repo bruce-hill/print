@@ -26,11 +26,16 @@ A call can have at most 40 arguments.
 ## Formatters
 
 ```c
-hex(n, .digits=4, .uppercase=true, .no_prefix=true) // 0x00FF
-oct(n, .digits=4, .no_prefix=true) // 0010
-num_format(x, .precision=2) // 3.14
-quoted(str) // "escaped \"text\"\n"
+print_hex(n, .digits=4, .uppercase=true, .no_prefix=true) // 0x00FF
+print_oct(n, .digits=4, .no_prefix=true) // 0010
+print_num(x, .precision=2) // 3.14
+print_quoted(str) // "escaped \"text\"\n"
 ```
+
+The short names `hex`, `oct`, `num_format` and `quoted` are aliases for these. If one of
+them clashes with your code, put `#define PRINT_NO_SHORT_NAMES` before the import. Names that
+begin with `print_` or `PRINT_` are reserved for this library. Names that begin with
+`print__` are internal.
 
 `digits` is the minimum number of digits. It doesn't count the `0x` or `0` prefix.
 All options are optional.
