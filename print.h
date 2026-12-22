@@ -11,6 +11,7 @@
 
 #include <assert.h>
 #include <ctype.h>
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -61,7 +62,6 @@ typedef struct {
 typedef struct {
     uint64_t n;
     bool no_prefix;
-    bool uppercase;
     int digits;
 } oct_format_t;
 #define oct(x, ...) ((oct_format_t){.n=x, __VA_ARGS__})
@@ -82,83 +82,103 @@ typedef struct {
 #else
 #define hl(s) s
 #endif
-PRINT_FN _print_int(FILE *f, int64_t x) { return fprintf(f, hl("%ld"), x); }
-PRINT_FN _print_uint(FILE *f, uint64_t x) { return fprintf(f, hl("%lu"), x); }
+
+// Escapes that are shared by characters and quoted strings.
+#define PRINT_ESCAPES(X) \
+    X('\n', "n") X('\t', "t") X('\r', "r") X('\033', "e") \
+    X('\v', "v") X('\a', "a") X('\b', "b") X('\\', "\\")
+
+PRINT_FN _print_int(FILE *f, long long x) { return fprintf(f, hl("%lld"), x); }
+PRINT_FN _print_uint(FILE *f, unsigned long long x) { return fprintf(f, hl("%llu"), x); }
 PRINT_FN _print_double(FILE *f, double x) { return fprintf(f, hl("%g"), x); }
-PRINT_FN _print_pointer(FILE *f, void *p) { return fprintf(f, hl("%p"), p); }
+PRINT_FN _print_long_double(FILE *f, long double x) { return fprintf(f, hl("%Lg"), x); }
+PRINT_FN _print_pointer(FILE *f, const void *p) { return fprintf(f, hl("%p"), p); }
 PRINT_FN _print_bool(FILE *f, bool b) { return fputs(b ? hl("yes") : hl("no"), f); }
-PRINT_FN _print_str(FILE *f, const char *s) { return fputs(s, f); }
+PRINT_FN _print_str(FILE *f, const char *s) { return fputs(s ? s : hl("(null)"), f); }
 PRINT_FN _print_char(FILE *f, char c) {
 #if PRINT_COLOR
 #define ESC(e) "\033[35m'\033[34;1m\\" e "\033[0;35m'\033[m"
 #else
 #define ESC(e) "'\\" e "'"
 #endif
-    const char *named[256] = {['\n']=ESC("n"), ['\t']=ESC("t"), ['\r']=ESC("r"),
-        ['\033']=ESC("e"), ['\v']=ESC("v"), ['\a']=ESC("a"), ['\b']=ESC("b")};
-    const char *name = named[(uint8_t)c];
-    if (name != NULL)
-        return fputs(name, f);
-    else if (isprint(c))
+#define CASE(ch, e) case ch: return fputs(ESC(e), f);
+    switch (c) {
+        PRINT_ESCAPES(CASE)
+        CASE('\'', "'")
+        default: break;
+    }
+#undef CASE
+    if (isprint((unsigned char)c))
         return fprintf(f, hl("'%c'"), c);
-    else
-        return fprintf(f, ESC("x%02X"), (uint8_t)c);
+    return fprintf(f, ESC("x%02X"), (unsigned)(uint8_t)c);
 #undef ESC
 }
 PRINT_FN _print_quoted(FILE *f, quoted_t quoted) {
+    if (quoted.str == NULL)
+        return fputs(hl("NULL"), f);
 #if PRINT_COLOR
 #define ESC(e) "\033[34;1m\\" e "\033[0;35m"
 #else
 #define ESC(e) "\\" e
 #endif
-    const char *named[256] = {['\n']=ESC("n"), ['\t']=ESC("t"), ['\r']=ESC("r"),
-        ['\033']=ESC("e"), ['\v']=ESC("v"), ['\a']=ESC("a"), ['\b']=ESC("b")};
-    int printed = fputs("\033[35m\"", f);
+#define CASE(ch, e) case ch: printed += fputs(ESC(e), f); break;
+    int printed = fputs(PRINT_COLOR ? "\033[35m\"" : "\"", f);
     for (const char *p = quoted.str; *p; p++) {
-        const char *name = named[(uint8_t)*p];
-        if (name != NULL) {
-            printed += fputs(name, f);
-        } else if (isprint(*p) || (uint8_t)*p > 0x7F) {
-            printed += fputc(*p, f);
-        } else {
-            printed += fprintf(f, ESC("x%02X"), (uint8_t)*p);
+        switch (*p) {
+            PRINT_ESCAPES(CASE)
+            CASE('"', "\"")
+            default:
+                if (isprint((unsigned char)*p) || (uint8_t)*p > 0x7F)
+                    printed += fputc(*p, f);
+                else
+                    printed += fprintf(f, ESC("x%02X"), (unsigned)(uint8_t)*p);
         }
     }
-    printed += fputs("\"\033[m", f);
+    printed += fputs(PRINT_COLOR ? "\"\033[m" : "\"", f);
+#undef CASE
 #undef ESC
     return printed;
 }
 PRINT_FN _print_hex(FILE *f, hex_format_t hex) {
-    return fprintf(f, hex.no_prefix ? (hex.uppercase ? hl("%0*lX") : hl("%0*lx")) : (hex.uppercase ? hl("0x%0*lX") : hl("%#0*lx")), hex.digits, hex.n);
+    if (hex.no_prefix)
+        return fprintf(f, hex.uppercase ? hl("%0*" PRIX64) : hl("%0*" PRIx64), hex.digits, hex.n);
+    return fprintf(f, hex.uppercase ? hl("0x%0*" PRIX64) : hl("0x%0*" PRIx64), hex.digits, hex.n);
 }
 PRINT_FN _print_oct(FILE *f, oct_format_t oct) {
-    return fprintf(f, oct.no_prefix ? (oct.uppercase ? hl("%0*lO") : hl("%0*lo")) : (oct.uppercase ? hl("%#0*lO") : hl("%#0*lo")), oct.digits, oct.n);
+    if (oct.no_prefix)
+        return fprintf(f, hl("%0*" PRIo64), oct.digits, oct.n);
+    return fprintf(f, hl("0%0*" PRIo64), oct.digits, oct.n);
 }
 PRINT_FN _print_num_format(FILE *f, num_format_t num) {
-    return fprintf(f, hl("%.*lf"), num.precision, num.n);
+    return fprintf(f, hl("%.*f"), num.precision, num.n);
 }
 #undef hl
+#undef PRINT_ESCAPES
 
 #define _fprint1(f, x) _Generic((x), \
     char*: _print_str, \
     const char*: _print_str, \
     char: _print_char, \
     bool: _print_bool, \
-    int64_t: _print_int, \
-    int32_t: _print_int, \
-    int16_t: _print_int, \
-    int8_t: _print_int, \
-    uint64_t: _print_uint, \
-    uint32_t: _print_uint, \
-    uint16_t: _print_uint, \
-    uint8_t: _print_uint, \
+    signed char: _print_int, \
+    short: _print_int, \
+    int: _print_int, \
+    long: _print_int, \
+    long long: _print_int, \
+    unsigned char: _print_uint, \
+    unsigned short: _print_uint, \
+    unsigned int: _print_uint, \
+    unsigned long: _print_uint, \
+    unsigned long long: _print_uint, \
     float: _print_double, \
     double: _print_double, \
+    long double: _print_long_double, \
     hex_format_t: _print_hex, \
     oct_format_t: _print_oct, \
     num_format_t: _print_num_format, \
     quoted_t: _print_quoted, \
-    void*: _print_pointer)(f, x)
+    void*: _print_pointer, \
+    const void*: _print_pointer)(f, x)
 
 #define _print(x) _n += _fprint1(_printing, x)
 #define _fprint(f, ...) ({ FILE *_printing = f; int _n = 0; MAP_LIST(_print, __VA_ARGS__); _n; })

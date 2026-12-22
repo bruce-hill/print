@@ -21,6 +21,21 @@ fprint_inline(file, ...) // print text to a file without a trailing newline
 If you put `#define PRINT_COLOR 1` before the import, text will be printed with
 terminal colors.
 
+## Formatters
+
+```c
+hex(n, .digits=4, .uppercase=true, .no_prefix=true) // 0x00FF
+oct(n, .digits=4, .no_prefix=true) // 0010
+num_format(x, .precision=2) // 3.14
+quoted(str) // "escaped \"text\"\n"
+```
+
+`digits` is the minimum number of digits. It doesn't count the `0x` or `0` prefix.
+All options are optional.
+
+Character literals like `'a'` have type `int` in C, so they print as numbers.
+Cast them with `(char)'a'` to print a character.
+
 ## Allocating strings
 
 Additionally, if you are using the Boehm Garbage Collector, you can use
