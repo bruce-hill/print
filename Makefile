@@ -24,4 +24,10 @@ test: test.c print.h tests/unsupported.c tests/names.c tests/threads.c
 	done
 	@rm -f test-bin
 
-.PHONY: test
+# Compare print() with printf(). Use a high optimization level.
+bench: bench/bench.c print.h
+	cc -O2 -std=gnu11 bench/bench.c -o bench-bin
+	./bench-bin
+	@rm -f bench-bin
+
+.PHONY: test bench

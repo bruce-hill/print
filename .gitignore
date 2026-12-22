@@ -1,3 +1,4 @@
 *.o
 /print
 /test-bin
+/bench-bin
