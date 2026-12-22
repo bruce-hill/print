@@ -23,6 +23,10 @@ terminal colors.
 
 A call can have at most 40 arguments.
 
+Each call holds the stream's lock until the whole message is written, so messages from
+different threads don't mix. This uses `flockfile()`. On a platform without it, define
+`PRINT_LOCK(f)` and `PRINT_UNLOCK(f)` before the import.
+
 ## Formatters
 
 ```c

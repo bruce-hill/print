@@ -54,6 +54,23 @@
 
 #define PRINT_MAP_LIST(f, ...) PRINT_EVAL(PRINT_MAP_LIST1(f, __VA_ARGS__, ()()(), ()()(), ()()(), 0))
 
+// A call to print() holds the stream's lock until the whole message is written.
+// Messages from different threads then don't mix. POSIX provides flockfile().
+// Define PRINT_LOCK and PRINT_UNLOCK to override these on other platforms.
+#ifndef PRINT_LOCK
+#if defined(_POSIX_C_SOURCE) || defined(__APPLE__)
+#define PRINT_LOCK(f) flockfile(f)
+#define PRINT_UNLOCK(f) funlockfile(f)
+#define PRINT_PUTC(c, f) putc_unlocked(c, f)
+#else
+#define PRINT_LOCK(f) ((void)0)
+#define PRINT_UNLOCK(f) ((void)0)
+#endif
+#endif
+#ifndef PRINT_PUTC
+#define PRINT_PUTC(c, f) fputc(c, f)
+#endif
+
 // GCC lets you define macro-like functions which are always inlined and never
 // compiled using this combination of flags. See: https://gcc.gnu.org/onlinedocs/gcc/Inline.html
 #ifndef PRINT_FN
@@ -99,7 +116,7 @@ typedef struct {
 
 // Each formatter returns the number of bytes written, or -1 if a write failed.
 PRINT_FN print__puts(FILE *f, const char *s) { return fputs(s, f) < 0 ? -1 : (int)strlen(s); }
-PRINT_FN print__putc(FILE *f, char c) { return fputc((unsigned char)c, f) == EOF ? -1 : 1; }
+PRINT_FN print__putc(FILE *f, char c) { return PRINT_PUTC((unsigned char)c, f) == EOF ? -1 : 1; }
 PRINT_FN print__int(FILE *f, long long x) { return fprintf(f, hl("%lld"), x); }
 PRINT_FN print__uint(FILE *f, unsigned long long x) { return fprintf(f, hl("%llu"), x); }
 PRINT_FN print__double(FILE *f, double x) { return fprintf(f, hl("%g"), x); }
@@ -220,7 +237,7 @@ int print_error__unsupported_type_use_PRINT_EXTRA_TYPES(FILE *f, print_unsupport
 // The first failed write makes the total -1 and skips the remaining arguments.
 PRINT_FN print__sum(int total, int written) { return written < 0 ? -1 : total + written; }
 #define print__arg(x) print__n = print__n < 0 ? -1 : print__sum(print__n, print__fprint1(print__file, x))
-#define print__fprint(f, ...) ({ FILE *print__file = f; int print__n = 0; PRINT_MAP_LIST(print__arg, __VA_ARGS__); print__n; })
+#define print__fprint(f, ...) ({ FILE *print__file = f; int print__n = 0; PRINT_LOCK(print__file); PRINT_MAP_LIST(print__arg, __VA_ARGS__); PRINT_UNLOCK(print__file); print__n; })
 #define fprint(f, ...) print__fprint(f, __VA_ARGS__, "\n")
 #define print(...) fprint(stdout, __VA_ARGS__)
 #define fprint_inline(f, ...) print__fprint(f, __VA_ARGS__)
