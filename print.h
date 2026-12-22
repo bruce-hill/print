@@ -59,11 +59,20 @@
 // A call to print() holds the stream's lock until the whole message is written.
 // Messages from different threads then don't mix. POSIX provides flockfile().
 // Define PRINT_LOCK and PRINT_UNLOCK to override these on other platforms.
+// Define PRINT_NEEDS_LOCK() to return false when no other thread can print.
 #ifndef PRINT_LOCK
 #if defined(_POSIX_C_SOURCE) || defined(__APPLE__)
 #define PRINT_LOCK(f) flockfile(f)
 #define PRINT_UNLOCK(f) funlockfile(f)
 #define PRINT_PUTC(c, f) putc_unlocked(c, f)
+#if defined(__has_include)
+#if __has_include(<sys/single_threaded.h>)
+// glibc 2.32 and later clears this flag when the process starts a second thread.
+// A call that starts while the flag is set skips the lock.
+#include <sys/single_threaded.h>
+#define PRINT_NEEDS_LOCK() (!__libc_single_threaded)
+#endif
+#endif
 #if defined(__GLIBC__) && defined(_DEFAULT_SOURCE)
 #define PRINT_WRITE(p, size, n, f) fwrite_unlocked(p, size, n, f)
 #endif
@@ -71,6 +80,9 @@
 #define PRINT_LOCK(f) ((void)0)
 #define PRINT_UNLOCK(f) ((void)0)
 #endif
+#endif
+#ifndef PRINT_NEEDS_LOCK
+#define PRINT_NEEDS_LOCK() 1
 #endif
 #ifndef PRINT_PUTC
 #define PRINT_PUTC(c, f) fputc(c, f)
@@ -298,7 +310,7 @@ int print_error__unsupported_type_use_PRINT_EXTRA_TYPES(FILE *f, print_unsupport
 // The first failed write makes the total -1 and skips the remaining arguments.
 PRINT_FN print__sum(int total, int written) { return written < 0 ? -1 : total + written; }
 #define print__arg(x) print__n = print__n < 0 ? -1 : print__sum(print__n, print__fprint1(print__file, x))
-#define print__fprint(f, ...) ({ FILE *print__file = f; int print__n = 0; PRINT_LOCK(print__file); PRINT_MAP_LIST(print__arg, __VA_ARGS__); PRINT_UNLOCK(print__file); print__n; })
+#define print__fprint(f, ...) ({ FILE *print__file = f; int print__n = 0; bool print__locking = PRINT_NEEDS_LOCK(); if (print__locking) PRINT_LOCK(print__file); PRINT_MAP_LIST(print__arg, __VA_ARGS__); if (print__locking) PRINT_UNLOCK(print__file); print__n; })
 #define fprint(f, ...) print__fprint(f, __VA_ARGS__, "\n")
 #define print(...) fprint(stdout, __VA_ARGS__)
 #define fprint_inline(f, ...) print__fprint(f, __VA_ARGS__)

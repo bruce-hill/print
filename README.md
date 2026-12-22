@@ -27,6 +27,10 @@ Each call holds the stream's lock until the whole message is written, so message
 different threads don't mix. This uses `flockfile()`. On a platform without it, define
 `PRINT_LOCK(f)` and `PRINT_UNLOCK(f)` before the import.
 
+On glibc 2.32 and later, a call skips the lock while the process has only one thread.
+Don't start a thread that prints to the same stream from inside an argument of `print`.
+To define your own rule, define `PRINT_NEEDS_LOCK()` before the import.
+
 ## Formatters
 
 ```c
